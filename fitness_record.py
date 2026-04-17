@@ -1,10 +1,10 @@
-#说明
-#这是基于ai创建的一个健身记录程序
-#!/usr/bin/env python3
+# 说明
+# 这是基于ai创建的一个健身记录程序
+# !/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 健身记录小程序 - 命令行版
-功能：记录训练、查看今日记录、统计数据
+功能：记录训练、查看今日记录、统计数据、体重管理、数据导出
 存储：使用JSON文件，无需数据库
 作者：AI Assistant
 """
@@ -148,8 +148,12 @@ def view_history():
         print("还没有任何训练记录！")
         return
 
-    # 按日期排序，取最近7天
-    sorted_dates = sorted(data.keys(), reverse=True)[:7]
+    # 按日期排序，取最近7天（排除weight键）
+    sorted_dates = sorted([k for k in data.keys() if k != "weight"], reverse=True)[:7]
+
+    if not sorted_dates:
+        print("还没有任何训练记录！")
+        return
 
     for date in sorted_dates:
         records = data[date]
@@ -174,19 +178,23 @@ def statistics():
 
     data = load_data()
 
-    if not data:
+    # 只取训练日期（排除weight）
+    training_dates = [k for k in data.keys() if k != "weight"]
+
+    if not training_dates:
         print("还没有数据可以统计！")
         return
 
     # 1. 总训练天数
-    total_days = len(data)
+    total_days = len(training_dates)
 
     # 2. 总动作数和总组数
     total_exercises = 0
     total_sets = 0
     body_part_count = {}  # 用于统计各部位训练次数
 
-    for date, records in data.items():
+    for date in training_dates:
+        records = data[date]
         total_exercises += len(records)
         for r in records:
             total_sets += r['组数']
@@ -256,6 +264,138 @@ def delete_record():
         print("❌ 请输入数字！")
 
 
+# ============ 新增功能：体重管理 ============
+
+def add_weight():
+    """
+    记录今日体重
+    """
+    print("\n" + "=" * 40)
+    print("⚖️ 记录体重")
+    print("=" * 40)
+
+    try:
+        weight = float(input("请输入今日体重(kg): "))
+    except ValueError:
+        print("❌ 体重必须是数字！")
+        return
+
+    data = load_data()
+    today = get_today()
+
+    # 初始化体重数据
+    if "weight" not in data:
+        data["weight"] = {}
+
+    data["weight"][today] = weight
+    save_data(data)
+    print(f"✅ 体重记录成功：{weight}kg")
+
+
+def view_weight_history():
+    """
+    查看体重历史记录
+    """
+    print("\n" + "=" * 40)
+    print("📉 体重历史记录")
+    print("=" * 40)
+
+    data = load_data()
+
+    if "weight" not in data or not data["weight"]:
+        print("还没有体重记录！")
+        return
+
+    # 按日期排序
+    sorted_dates = sorted(data["weight"].keys(), reverse=True)
+
+    print("\n日期       体重(kg)")
+    print("-" * 20)
+    for date in sorted_dates:
+        print(f"{date}   {data['weight'][date]}kg")
+
+
+# ============ 新增功能：数据导出 ============
+
+def export_all_data():
+    """
+    导出所有训练和体重数据为TXT文件
+    """
+    print("\n" + "=" * 40)
+    print("📤 导出所有数据")
+    print("=" * 40)
+
+    data = load_data()
+
+    # 检查是否有数据
+    has_training = any(k for k in data.keys() if k != "weight")
+    has_weight = "weight" in data and data["weight"]
+
+    if not has_training and not has_weight:
+        print("没有数据可以导出！")
+        return
+
+    filename = f"健身数据完整备份_{get_today()}.txt"
+
+    with open(filename, "w", encoding="utf-8") as f:
+        f.write("===== 健身数据完整备份 =====\n")
+        f.write(f"导出日期：{get_today()}\n\n")
+
+        # 导出训练记录
+        if has_training:
+            f.write("【训练记录】\n")
+            for date, records in sorted(data.items()):
+                if date == "weight":
+                    continue
+                f.write(f"\n📅 {date}\n")
+                for r in records:
+                    f.write(f"  • {r['部位']}-{r['动作']}: {r['组数']}组 x {r['重量']}kg ({r['时间']})\n")
+
+        # 导出体重记录
+        if has_weight:
+            f.write("\n\n【体重记录】\n")
+            for date, weight in sorted(data["weight"].items()):
+                f.write(f"  {date}: {weight}kg\n")
+
+    print(f"✅ 数据已导出到：{os.path.abspath(filename)}")
+
+
+# ============ 新增功能：按日期查询 ============
+
+def query_by_date():
+    """
+    按指定日期查询训练记录
+    """
+    print("\n" + "=" * 40)
+    print("🔍 按日期查询记录")
+    print("=" * 40)
+
+    date = input("请输入要查询的日期（格式：2024-01-15）: ").strip()
+
+    # 简单的日期格式检查
+    if len(date) != 10 or date[4] != '-' or date[7] != '-':
+        print("❌ 日期格式错误！请使用 2024-01-15 格式")
+        return
+
+    data = load_data()
+
+    if date not in data or date == "weight":
+        print(f"❌ {date} 没有训练记录！")
+        return
+
+    print(f"\n📅 {date} 的训练记录：")
+    print("-" * 40)
+
+    total_sets = 0
+    for i, record in enumerate(data[date], 1):
+        print(f"{i}. [{record['部位']}] {record['动作']}")
+        print(f"   组数: {record['组数']}组 | 重量: {record['重量']}kg | 时间: {record['时间']}")
+        total_sets += record['组数']
+
+    print("-" * 40)
+    print(f"总计: {len(data[date])} 个动作, {total_sets} 组")
+
+
 # ============ 主程序 ============
 
 def show_menu():
@@ -270,6 +410,10 @@ def show_menu():
     print("3. 📚 查看历史记录")
     print("4. 📊 训练统计")
     print("5. 🗑️ 删除记录")
+    print("6. ⚖️ 记录体重")
+    print("7. 📉 查看体重历史")
+    print("8. 📤 导出所有数据")
+    print("9. 🔍 按日期查询记录")
     print("0. 🚪 退出程序")
     print("=" * 40)
 
@@ -283,7 +427,7 @@ def main():
 
     while True:
         show_menu()
-        choice = input("请选择功能 (0-5): ").strip()
+        choice = input("请选择功能 (0-9): ").strip()
 
         if choice == "1":
             add_record()
@@ -295,6 +439,14 @@ def main():
             statistics()
         elif choice == "5":
             delete_record()
+        elif choice == "6":
+            add_weight()
+        elif choice == "7":
+            view_weight_history()
+        elif choice == "8":
+            export_all_data()
+        elif choice == "9":
+            query_by_date()
         elif choice == "0":
             print("\n感谢使用，坚持锻炼，加油！💪\n")
             break
